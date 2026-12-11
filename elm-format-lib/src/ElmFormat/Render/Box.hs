@@ -126,6 +126,7 @@ data DeclarationType
   | DCloser
   | DDefinition (Maybe (Ref ()))
   | DFixity
+  | DTag
   | DDocComment
   deriving (Show)
 
@@ -138,6 +139,7 @@ declarationType decl =
             BodyNamed name -> DDefinition (Just name)
             BodyUnnamed -> DDefinition Nothing
             BodyFixity -> DFixity
+            BodyTag _ -> DTag
 
     DocComment _ ->
       DDocComment
@@ -566,7 +568,7 @@ formatModuleBody linesBetween elmVersion importInfo body =
                     BodyNamed $ TagRef () name
 
                 TagDeclaration _ (C _ (NameWithArgs name _)) ->
-                    BodyNamed $ TagRef () name
+                    BodyTag name
 
                 PortDefinition_until_0_16 (C _ name) _ _ ->
                     BodyNamed $ VarRef () name
@@ -588,6 +590,24 @@ data BodyEntryType
     = BodyNamed (Ref ())
     | BodyUnnamed
     | BodyFixity
+    | BodyTag UppercaseIdentifier
+
+
+{-| A tag declaration with a doc comment is spaced like any other declaration,
+instead of being grouped with the tag declarations next to it.
+-}
+standaloneDocumentedTags :: [TopLevelStructure (BodyEntryType, a)] -> [TopLevelStructure (BodyEntryType, a)]
+standaloneDocumentedTags body =
+    let
+        step previous current =
+            case (previous, current) of
+                (Just (DocComment _), Entry (BodyTag name, box)) ->
+                    Entry (BodyNamed (TagRef () name), box)
+
+                _ ->
+                    current
+    in
+    zipWith step (Nothing : fmap Just body) body
 
 
 formatTopLevelBody ::
@@ -610,6 +630,9 @@ formatTopLevelBody linesBetween elmVersion importInfo body =
                 (DComment, DDefinition _) -> if linesBetween == 1 then 0 else linesBetween
                 (DComment, _) -> linesBetween
                 (DDocComment, DDefinition _) -> 0
+                (DTag, DTag) -> 0
+                (DTag, _) -> linesBetween
+                (_, DTag) -> linesBetween
                 (DDefinition Nothing, DDefinition (Just _)) -> linesBetween
                 (DDefinition _, DStarter) -> linesBetween
                 (DDefinition Nothing, DDefinition Nothing) -> linesBetween
@@ -627,7 +650,7 @@ formatTopLevelBody linesBetween elmVersion importInfo body =
         boxes =
             intersperseMap (\a b -> extraLines $ spacer a b)
                 (formatTopLevelStructure elmVersion importInfo . fmap snd)
-                body
+                (standaloneDocumentedTags body)
     in
         case boxes of
             [] -> Nothing

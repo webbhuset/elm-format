@@ -5,15 +5,24 @@ import Tags
 
 
 type tag Loading
-
-
 type tag Success value
-
-
 type tag Failure error
 
 
+
+-- Tags that belong to another group
+
+
+type tag Waiting
+type tag Ready
+
+
+{-| A tag with documentation stands alone.
+-}
 type tag Pair first second
+
+
+type tag Single
 
 
 type alias Status =
