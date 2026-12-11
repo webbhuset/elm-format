@@ -64,7 +64,7 @@ jobs:
   # --- macOS: native cabal build. Intel Macs run it under Rosetta 2. ---
   build-macos:
     name: Build elm-format-darwin-arm64
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
         with:
