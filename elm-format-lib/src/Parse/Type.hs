@@ -48,6 +48,26 @@ record elmVersion =
             return $ RecordType base' fields' trailing
 
 
+variant :: ElmVersion -> IParser (ASTNS Located [UppercaseIdentifier] 'TypeNK)
+variant elmVersion =
+    fmap I.Fix $ addLocation $ braces' $ checkMultiline $
+        do
+            base' <- optionMaybe $ try (commented (lowVar elmVersion) <* string "|")
+            (tags', trailing) <- sectionedGroup (variantTag elmVersion)
+            return $ VariantType base' tags' trailing
+
+
+variantTag ::
+    ElmVersion
+    -> IParser (NameWithArgs ([UppercaseIdentifier], UppercaseIdentifier) (ASTNS Located [UppercaseIdentifier] 'TypeNK))
+variantTag elmVersion =
+    do  name <- capTypeVar elmVersion <?> "a variant tag"
+        args <- spacePrefix (term elmVersion)
+        case reverse name of
+            [] -> error "Impossible empty variant tag name"
+            last':rest' -> return (NameWithArgs (reverse rest', last') args)
+
+
 capTypeVar :: ElmVersion -> IParser [UppercaseIdentifier]
 capTypeVar elmVersion =
     dotSep1 (capVar elmVersion)
@@ -71,7 +91,7 @@ constructor0' elmVersion =
 
 term :: ElmVersion -> IParser (ASTNS Located [UppercaseIdentifier] 'TypeNK)
 term elmVersion =
-  tuple elmVersion <|> record elmVersion <|> tvar elmVersion <|> constructor0' elmVersion
+  tuple elmVersion <|> record elmVersion <|> variant elmVersion <|> tvar elmVersion <|> constructor0' elmVersion
 
 
 tupleCtor :: IParser (TypeConstructor ns)

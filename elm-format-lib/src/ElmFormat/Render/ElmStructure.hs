@@ -324,8 +324,8 @@ extensionGroup multiline base first rest =
         ]
 
 
-extensionGroup' :: Bool -> Box -> Box -> Box
-extensionGroup' multiline base fields =
+extensionGroup' :: Char -> Char -> Bool -> Box -> Box -> Box
+extensionGroup' left right multiline base fields =
   case
     ( multiline
     , base
@@ -334,15 +334,15 @@ extensionGroup' multiline base fields =
   of
     (False, SingleLine base', SingleLine fields') ->
       line $ row $ List.intersperse space
-        [ punc "{"
+        [ punc [left]
         , base'
         , fields'
-        , punc "}"
+        , punc [right]
         ]
 
     _ ->
       stack1
-        [ prefix (row [punc "{", space]) base
+        [ prefix (row [punc [left], space]) base
         , indent fields
-        , line $ punc "}"
+        , line $ punc [right]
         ]

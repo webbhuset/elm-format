@@ -43,37 +43,46 @@ definition elmVersion =
     )
 
 
--- TYPE ALIAS and UNION TYPES
+-- TYPE ALIAS, UNION TYPES and VARIANT TAGS
 
 typeDecl :: ElmVersion -> IParser (ASTNS Located [UppercaseIdentifier] 'TopLevelDeclarationNK)
 typeDecl elmVersion =
   fmap I.Fix $ addLocation $
   do  try (reserved elmVersion "type") <?> "a type declaration"
       postType <- forcedWS
-      isAlias <- optionMaybe (string "alias" >> forcedWS)
+      tagDecl postType <|> aliasOrUnion postType
+  where
+    tagDecl postType =
+      do  postTag <- try (string "tag" >> forcedWS)
+          name <- capVar elmVersion
+          args <- spacePrefix (lowVar elmVersion)
+          return $ TagDeclaration postType (C postTag (NameWithArgs name args))
 
-      name <- capVar elmVersion
-      args <- spacePrefix (lowVar elmVersion)
-      (C (preEquals, postEquals) _) <- padded equals
-      let nameWithArgs = NameWithArgs name args
+    aliasOrUnion postType =
+      do  isAlias <- optionMaybe (string "alias" >> forcedWS)
 
-      case isAlias of
-        Just postAlias ->
-            do  tipe <- Type.expr elmVersion <?> "a type"
-                return $
-                  TypeAlias
-                    postType
-                    (C (postAlias, preEquals) nameWithArgs)
-                    (C postEquals tipe)
+          name <- capVar elmVersion
+          args <- spacePrefix (lowVar elmVersion)
+          (C (preEquals, postEquals) _) <- padded equals
+          let nameWithArgs = NameWithArgs name args
 
-        Nothing ->
-            do
-                tags_ <- pipeSep1 (Type.tag elmVersion) <?> "a constructor for a union type"
-                return
-                    Datatype
-                        { nameWithArgs = C (postType, preEquals) nameWithArgs
-                        , tags = exposedToOpen postEquals tags_
-                        }
+          case isAlias of
+            Just postAlias ->
+                do  tipe <- Type.expr elmVersion <?> "a type"
+                    return $
+                      TypeAlias
+                        postType
+                        (C (postAlias, preEquals) nameWithArgs)
+                        (C postEquals tipe)
+
+            Nothing ->
+                do
+                    tags_ <- pipeSep1 (Type.tag elmVersion) <?> "a constructor for a union type"
+                    return
+                        Datatype
+                            { nameWithArgs = C (postType, preEquals) nameWithArgs
+                            , tags = exposedToOpen postEquals tags_
+                            }
 
 
 -- INFIX

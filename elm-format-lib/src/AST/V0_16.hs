@@ -305,6 +305,10 @@ data AST typeRef ctorRef varRef (getType :: NodeKind -> Type) (kind :: NodeKind)
         -> C2 'BeforeTerm 'AfterTerm (NameWithArgs UppercaseIdentifier LowercaseIdentifier)
         -> C1 'BeforeTerm (getType 'TypeNK)
         -> AST typeRef ctorRef varRef getType 'TopLevelDeclarationNK
+    TagDeclaration ::
+        Comments
+        -> C1 'BeforeTerm (NameWithArgs UppercaseIdentifier LowercaseIdentifier)
+        -> AST typeRef ctorRef varRef getType 'TopLevelDeclarationNK
     PortAnnotation ::
         C2 'BeforeTerm 'AfterTerm LowercaseIdentifier
         -> Comments
@@ -517,6 +521,13 @@ data AST typeRef ctorRef varRef (getType :: NodeKind -> Type) (kind :: NodeKind)
         , forceMultiline_rt :: ForceMultiline
         }
         -> AST typeRef ctorRef varRef getType 'TypeNK
+    VariantType ::
+        { base_vt :: Maybe (C2 'BeforeTerm 'AfterTerm LowercaseIdentifier)
+        , tags_vt :: Sequence (NameWithArgs ctorRef (getType 'TypeNK))
+        , trailingComments_vt :: Comments
+        , forceMultiline_vt :: ForceMultiline
+        }
+        -> AST typeRef ctorRef varRef getType 'TypeNK
     FunctionType ::
         { first_ft :: C0Eol (getType 'TypeNK)
         , rest_ft :: Sequence (getType 'TypeNK)
@@ -564,6 +575,7 @@ mapAll ftyp fctor fvar fast = \case
     CommonDeclaration d -> CommonDeclaration (fast d)
     Datatype nameWithArgs ctors -> Datatype nameWithArgs (fmap (fmap fast) ctors)
     TypeAlias c nameWithArgs t -> TypeAlias c nameWithArgs (fmap fast t)
+    TagDeclaration c nameWithArgs -> TagDeclaration c nameWithArgs
     PortAnnotation name c t -> PortAnnotation name c (fast t)
     PortDefinition_until_0_16 name c e -> PortDefinition_until_0_16 name c (fast e)
     Fixity_until_0_18 a c n c' name -> Fixity_until_0_18 a c n c' (fvar name)
@@ -616,6 +628,8 @@ mapAll ftyp fctor fvar fast = \case
     TypeParens typ -> TypeParens (fmap fast typ)
     TupleType typs forceMultiline -> TupleType (fmap (fmap fast) typs) forceMultiline
     RecordType base fields c ml -> RecordType base (fmap (fmap fast) fields) c ml
+    VariantType base tags c ml ->
+        VariantType base (fmap (\(NameWithArgs tag args) -> NameWithArgs (fctor tag) (fmap (fmap fast) args)) tags) c ml
     FunctionType first rest ml -> FunctionType (fmap fast first) (fmap fast rest) ml
 
 
@@ -687,6 +701,7 @@ topDownReferencesWithContext defineLocal fType fCtor fVar initialContext initial
                     TypeName name
                     : fmap (\(NameWithArgs name _) -> CtorName name) (toList tags)
                 TypeAlias _ (C _ (NameWithArgs name _)) _ -> [TypeName name]
+                TagDeclaration _ (C _ (NameWithArgs name _)) -> [CtorName name]
                 PortAnnotation (C _ name) _ _ -> [VarName name]
                 PortDefinition_until_0_16 (C _ name) _ _ -> [VarName name]
                 Fixity_until_0_18 _ _ _ _ _ -> []

@@ -324,6 +324,8 @@ formatModuleHeader elmVersion addDefaultHeader modu =
                     _ -> []
               Entry (Datatype (C _ (NameWithArgs (UppercaseIdentifier name) _)) _) -> [ AST.Listing.Union (C [] (UppercaseIdentifier name)) (AST.Listing.OpenListing (C ([], []) ()))]
               Entry (TypeAlias _ (C _ (NameWithArgs (UppercaseIdentifier name) _)) _) -> [ AST.Listing.Union (C [] (UppercaseIdentifier name)) AST.Listing.ClosedListing ]
+              Entry (TagDeclaration _ (C _ (NameWithArgs name _))) ->
+                  [ AST.Listing.Union (C [] name) AST.Listing.ClosedListing ]
               Entry _ -> []
 
       formatModuleLine' header@(AST.Module.Header srcTag name moduleSettings exports) =
@@ -561,6 +563,9 @@ formatModuleBody linesBetween elmVersion importInfo body =
                     BodyNamed $ TagRef () name
 
                 TypeAlias _ (C _ (NameWithArgs name _)) _ ->
+                    BodyNamed $ TagRef () name
+
+                TagDeclaration _ (C _ (NameWithArgs name _)) ->
                     BodyNamed $ TagRef () name
 
                 PortDefinition_until_0_16 (C _ name) _ _ ->
@@ -1064,6 +1069,13 @@ formatDeclaration elmVersion importInfo decl =
             , formatCommented $ fmap (formatNameWithArgs elmVersion) nameWithArgs
             ]
             (formatPreCommentedStack $ fmap (typeParens NotRequired . formatType elmVersion) typ)
+
+        TagDeclaration preTag nameWithArgs ->
+            ElmStructure.application (FAJoinFirst JoinAll)
+            (line $ keyword "type")
+            [ formatPreCommented (C preTag $ line $ keyword "tag")
+            , formatPreCommented $ fmap (formatNameWithArgs elmVersion) nameWithArgs
+            ]
 
         PortAnnotation name typeComments typ ->
             ElmStructure.definition ":" False
@@ -1574,7 +1586,7 @@ formatExpression elmVersion importInfo aexpr =
 
         Record base fields trailing multiline ->
             (,) SyntaxSeparated $
-            formatRecordLike
+            formatRecordLike '{' '}'
                 (fmap (line . formatLowercaseIdentifier elmVersion []) <$> base)
                 (fmap (formatPair "=" . mapPair (formatLowercaseIdentifier elmVersion []) (syntaxParens SyntaxSeparated . formatExpression elmVersion importInfo)) fields)
                 trailing multiline
@@ -1635,12 +1647,12 @@ formatPreCommentedExpression elmVersion importInfo context (C pre e) =
 
 
 formatRecordLike ::
-    Maybe (C2 before after Box) -> Sequence Box -> Comments -> ForceMultiline
+    Char -> Char -> Maybe (C2 before after Box) -> Sequence Box -> Comments -> ForceMultiline
     -> Box
-formatRecordLike base' fields trailing multiline =
+formatRecordLike left right base' fields trailing multiline =
     case (base', fields) of
       ( Just base, pairs' ) ->
-          ElmStructure.extensionGroup'
+          ElmStructure.extensionGroup' left right
               ((\(ForceMultiline b) -> b) multiline)
               (formatCommented base)
               (formatSequence '|' ',' Nothing
@@ -1649,7 +1661,7 @@ formatRecordLike base' fields trailing multiline =
                   pairs')
 
       ( Nothing, pairs' ) ->
-          formatSequence '{' ',' (Just '}')
+          formatSequence left ',' (Just right)
               multiline
               trailing
               pairs'
@@ -2133,9 +2145,23 @@ formatType elmVersion atype =
 
         RecordType base fields trailing multiline ->
             (,) NotNeeded $
-            formatRecordLike
+            formatRecordLike '{' '}'
                 (fmap (line . formatLowercaseIdentifier elmVersion []) <$> base)
                 (fmap (formatPair ":" . mapPair (formatLowercaseIdentifier elmVersion []) (typeParens NotRequired . formatType elmVersion)) fields)
+                trailing multiline
+
+        VariantType base tags trailing multiline ->
+            let
+                formatTag (NameWithArgs (namespace, name) args) =
+                    ElmStructure.application
+                        (FAJoinFirst JoinAll)
+                        (line $ formatQualifiedUppercaseIdentifier elmVersion (namespace ++ [name]))
+                        (fmap (formatPreCommented . fmap (typeParens ForCtor . formatType elmVersion)) args)
+            in
+            (,) NotNeeded $
+            formatRecordLike '[' ']'
+                (fmap (line . formatLowercaseIdentifier elmVersion []) <$> base)
+                (fmap formatTag tags)
                 trailing multiline
 
 

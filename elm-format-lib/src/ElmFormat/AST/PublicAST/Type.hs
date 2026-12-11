@@ -71,6 +71,9 @@ instance ToPublicAST 'TypeNK where
                 $ RecordDisplay
                     (extract . _key . extract <$> AST.toCommentedList fields)
 
+        AST.VariantType {} ->
+            error "TODO: structural variant types are not supported in the JSON AST"
+
         AST.FunctionType first rest multiline ->
             case firstRestToRestLast first (AST.toCommentedList rest) of
                 (args, C comments last) ->

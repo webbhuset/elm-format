@@ -73,6 +73,7 @@ foldReferences ftype fctor fvar =
             CommonDeclaration d -> Const $ getConst d
             Datatype _ ctors -> Const (foldMap (getConst . fold) ctors)
             TypeAlias _ _ t -> Const (getConst $ extract t)
+            TagDeclaration _ _ -> mempty
             PortAnnotation _ _ t -> Const (getConst t)
             PortDefinition_until_0_16 _ _ e -> Const (getConst e)
             Fixity_until_0_18 _ _ _ _ name -> Const (fvar name)
@@ -125,6 +126,8 @@ foldReferences ftype fctor fvar =
             TypeParens typ -> extract typ
             TupleType terms _ -> foldMap extract terms
             RecordType _ fields _ _ -> foldMap (extract . _value) fields
+            VariantType _ tags _ _ ->
+                Const $ foldMap (\(NameWithArgs tag args) -> fctor tag <> foldMap (getConst . extract) args) tags
             FunctionType first rest _ -> extract first <> fold rest
 
         foldTypeConstructor :: TypeConstructor typeRef -> a
